@@ -5,8 +5,8 @@
 
 
 //*----- CONFIGURACAO DO WiFi--------------------
-const char *SSID = "SENAI Iot";   //* Rede de WiFi/ SENAI IoT
-const char *SENHA = "info@IoT"; //* Senha da rede/ info@IoT
+const char *SSID = "SALA 09"; //*Rede de WiFi/ SENAI IoT
+const char *SENHA = "info@134"; //* Senha da rede/ info@IoT
 const unsigned long tempoEsperaConexao = 15000;
 const unsigned long tempoEsperaReconexao = 5000;
 

@@ -1,559 +1,608 @@
-// #include <Arduino.h>
-// #include <ezTime.h>
-// #include <WiFi.h>
-// #include <WiFiUdp.h>
-// #include <Wire.h>
-// #include <NTPClient.h>
-// #include <VL53L0X.h>
-// #include <PubSubClient.h>
-// #include <Adafruit_MCP23X17.h>
-// #include <ArduinoJson.h>
-// #include <WiFiClientSecure.h>
-// #include <TFT_eSPI.h>
-// #include <Adafruit_ADS1X15.h>
-// #include <Adafruit_MCP23X17.h>
-// #include "imagem.h"
-// #include "internet.h"
-// #include "certificados.h"
-// #include "motores.h"
-// #include "temperatura.h"
-// // #include "leds.h"
+#include <Arduino.h>
+#include <ezTime.h>
+#include <WiFi.h>
+#include <WiFiUdp.h>
+#include <Wire.h>
+#include <NTPClient.h>
+#include <VL53L0X.h>
+#include <PubSubClient.h>
+#include <Adafruit_MCP23X17.h>
+#include <ArduinoJson.h>
+#include <WiFiClientSecure.h>
+#include <TFT_eSPI.h>
+#include <Adafruit_ADS1X15.h>
+#include <Adafruit_MCP23X17.h>
+#include <Adafruit_PN532.h>
+#include "imagem.h"
+#include "internet.h"
+#include "certificados.h"
+#include "motores.h"
+#include "temperatura.h"
 
-// //*-------Definicoes dos pinos--------
-// //! Leds
-// #define PISCA_DIR 10
-// #define FAROL_DIR 11
-// #define FAROL_ESQ 12
-// #define PISCA_ESQ 13
-// #define LANT_ESQ 14
-// #define LANT_DIR 15
+//*-------Definicoes dos pinos--------
+//! Leds
+#define PISCA_DIR 10
+#define FAROL_DIR 11
+#define FAROL_ESQ 12
+#define PISCA_ESQ 13
+#define LANT_ESQ 14
+#define LANT_DIR 15
 
-// // bool piscaAlertaAtivo = false;
-// // bool piscaDirAtivo = false;
-// // bool piscaEsqAtivo = false;
+// bool piscaAlertaAtivo = false;
+// bool piscaDirAtivo = false;
+// bool piscaEsqAtivo = false;
 
-// //! Encoder
-// #define rotacaoA 37
-// #define rotacaoB 38
-// #define botao 19
+//! Encoder
+#define rotacaoA 37
+#define rotacaoB 38
+#define botao 19
 
-// //* ---------- VARIÁVEIS DE ESTADO GLOBAL -----------
-// //! Encoder
-// int estadoAnteriorEnconder = 3;
-// int acumuladorMovimento = 0;
-// int imagemAtual = 0;
-// const int totalImagens = 3; // Quantas imagens você tem
-// static int PINO_BOTAO_ENCODER = 19;
+//* ---------- VARIÁVEIS DE ESTADO GLOBAL -----------
+//! Encoder
+int estadoAnteriorEnconder = 3;
+int acumuladorMovimento = 0;
+int imagemAtual = 0;
+const int totalImagens = 3; // Quantas imagens você tem
+static int PINO_BOTAO_ENCODER = 19;
 
-// JsonDocument doc;
-// JsonDocument docSensor;
-// JsonDocument docCont;
-// JsonDocument docLeds;
+JsonDocument doc;
+JsonDocument docSensor;
+JsonDocument docCont;
+JsonDocument docLeds;
 
-// //*--------Tabelas---------
-// //! Display
-// // Tabela de transição (detecção de direção)
-// const int8_t tabelaTransicao[4][4] = {
-//     {0, 1, -1, 0},
-//     {-1, 0, 0, 1},
-//     {1, 0, 0, -1},
-//     {1, -1, 1, 0}};
+//*--------Tabelas---------
+//! Display
+// Tabela de transição (detecção de direção)
+const int8_t tabelaTransicao[4][4] = {
+    {0, 1, -1, 0},
+    {-1, 0, 0, 1},
+    {1, 0, 0, -1},
+    {1, -1, 1, 0}};
 
-// //*-------Topico AWS---------
-// //! Controle
-// const int mqtt_portCont = 8883;
-// const char *mqtt_idCont = "Fellipe ";
-// const char *mqtt_SUBCont = "mesa02/cont";
-// const char *mqtt_PUBCont = "mesa02/cont";
+//*-------Topico AWS---------
+//! Controle
+const int mqtt_portCont = 8883;
+const char *mqtt_idCont = "Fellipe ";
+const char *mqtt_SUBCont = "mesa02/cont";
+const char *mqtt_PUBCont = "mesa02/cont";
 
 
-// //! Leds
-// const int mqtt_portLed = 8883;
-// const char *mqtt_idLed = "mariane";
-// const char *mqtt_SUBLed = "mesa02/led";
-// const char *mqtt_PUBLed = "mesa02/led";
+//! Leds
+const int mqtt_portLed = 8883;
+const char *mqtt_idLed = "mariane";
+const char *mqtt_SUBLed = "mesa02/led";
+const char *mqtt_PUBLed = "mesa02/led";
 
-// // Adafruit_MCP23X17 mcp;
-// WiFiClientSecure espClientLed;
-// PubSubClient mqttLed(espClientLed);
+// Adafruit_MCP23X17 mcp;
+WiFiClientSecure espClientLed;
+PubSubClient mqttLed(espClientLed);
 
-// //! Display
-// TFT_eSPI tft;
+//! Display
+TFT_eSPI tft;
 
-// //! Controle
-// WiFiClientSecure espClientCont;
-// PubSubClient mqttCont(espClientCont);
-// String msg;
+//! Controle
+WiFiClientSecure espClientCont;
+PubSubClient mqttCont(espClientCont);
+String msg;
 
-// //*--------Funcoes---------
+//! RFID
+Adafruit_PN532 nfc(-1, -1);
 
-// //! Temperatura
-// void ConectaMQTTtemp();
-// void enviarTempMotores();
-// //! Motores
-// uint8_t velocidade(uint8_t valor);
-// void parado();
-// void frente();
-// void traz();
-// void andandoDireita();
-// void andandoEsquerda();
-// void viraDireita();
-// void viraEsquerda();
-// void reDireita();
-// void reEsquerda();
-// void viraEsquerda();
-// void girandoDireita();
-// void girandoEsquerda();
-// void curvaDireita();
-// void enviarStatusMovimento(const char *movimento, int distancia);
-// void ConectaMQTT();
-// void Callback(char *topic, byte *payload, unsigned int length);
-// //! Leds
-// void publicaEstadoAWS(), ConectaMQTT(), aplicarPisca();
-// void atualizarPiscas();
-// void farolLigado();
-// void carroDesligado();
-// void desligarPiscas();
-// void dslgBCD();
-// void dslgACD();
-// void dlsgABC();
-// void dslgABD();
-// void desligarPiscaDireita();
-// void desligarPiscaEsquerda();
-// void enviarStatusLeds(const char *leds);
-// // void setLuz();
-// void ConectaMQTTLed();
-// // void analisarLeds();
-// //! Display
-// void mostrarImagem(int);
-// //! Controle
-// void ConectaMQTTCont();
+//*--------Funcoes---------
 
-// void setup()
-// {
-//   Serial.begin(9600);
-//   conectaWiFi();
-//   tft.init();
-//   Wire.begin(8, 9); //* Iniciou a comunicacao I2C (SDA, SCL)
+//! Temperatura
+void ConectaMQTTtemp();
+void enviarTempMotores();
+//! Motores
+uint8_t velocidade(uint8_t valor);
+void parado();
+void frente();
+void traz();
+void andandoDireita();
+void andandoEsquerda();
+void viraDireita();
+void viraEsquerda();
+void reDireita();
+void reEsquerda();
+void viraEsquerda();
+void girandoDireita();
+void girandoEsquerda();
+void curvaDireita();
+void enviarStatusMovimento(const char *movimento, int distancia);
+void ConectaMQTT();
+void Callback(char *topic, byte *payload, unsigned int length);
+//! Leds
+void publicaEstadoAWS(), ConectaMQTT(), aplicarPisca();
+void atualizarPiscas();
+void farolLigado();
+void carroDesligado();
+void desligarPiscas();
+void dslgBCD();
+void dslgACD();
+void dlsgABC();
+void dslgABD();
+void desligarPiscaDireita();
+void desligarPiscaEsquerda();
+void enviarStatusLeds(const char *leds);
+// void setLuz();
+void ConectaMQTTLed();
+// void analisarLeds();
+//! Display
+void mostrarImagem(int);
+//! Controle
+void ConectaMQTTCont();
 
-//   mcp.begin_I2C();
+void setup()
+{
+  Serial.begin(9600);
+  conectaWiFi();
+  tft.init();
+  Wire.begin(8, 9); //* Iniciou a comunicacao I2C (SDA, SCL)
 
-//   mcp.pinMode(PISCA_DIR, OUTPUT);
-//   mcp.pinMode(PISCA_ESQ, OUTPUT);
-//   mcp.pinMode(FAROL_DIR, OUTPUT);
-//   mcp.pinMode(FAROL_ESQ, OUTPUT);
-//   mcp.pinMode(LANT_ESQ, OUTPUT);
-//   mcp.pinMode(LANT_DIR, OUTPUT);
+  mcp.begin_I2C();
 
-//   sensor.init();
-//   //! Sensor de Distancia
-//   sensor.startContinuous();
+  mcp.pinMode(PISCA_DIR, OUTPUT);
+  mcp.pinMode(PISCA_ESQ, OUTPUT);
+  mcp.pinMode(FAROL_DIR, OUTPUT);
+  mcp.pinMode(FAROL_ESQ, OUTPUT);
+  mcp.pinMode(LANT_ESQ, OUTPUT);
+  mcp.pinMode(LANT_DIR, OUTPUT);
 
-//   //! Motores
-//   for (char i = 0; i < 4; i++) // roda 4 vezes
-//   {
-//     for (char j = 0; j < 2; j++) // e aqui ele roda 8 vezes
-//     {
-//       pinMode(pinMotor[i][j], OUTPUT);
-//       ledcSetup(chMotor[i][j], frequenciaPWM, resolucaoPWM);
-//       ledcAttachPin(pinMotor[i][j], chMotor[i][j]);
-//     }
-//   }
+  sensor.init();
+  //! Sensor de Distancia
+  sensor.startContinuous();
 
-//   espClient.setCACert(AWS_ROOT_CA);
-//   espClient.setCertificate(AWS_CERT);
-//   espClient.setPrivateKey(AWS_KEY);
-//   mqtt.setServer(AWS_BROKER, mqtt_port);
-//   mqtt.setCallback(Callback);
+  //! Motores
+  for (char i = 0; i < 4; i++) // roda 4 vezes
+  {
+    for (char j = 0; j < 2; j++) // e aqui ele roda 8 vezes
+    {
+      pinMode(pinMotor[i][j], OUTPUT);
+      ledcSetup(chMotor[i][j], frequenciaPWM, resolucaoPWM);
+      ledcAttachPin(pinMotor[i][j], chMotor[i][j]);
+    }
+  }
 
-//   //! Leds
-//   if (!mcp.begin_I2C())
-//   {
-//     Serial.println("Erro MCP!");
-//     while (1)
-//       ;
-//   }
-//   for (int p : {PISCA_DIR, FAROL_DIR, FAROL_ESQ, PISCA_ESQ, LANT_ESQ, LANT_DIR})
-//   {
-//     mcp.pinMode(p, OUTPUT);
-//     mcp.digitalWrite(p, LOW);
-//   }
-//   Serial.println("A-DIR | B-FarolD | C-FarolE | D-ESQ | E-LantE | F-LantD | H-Alerta");
+  espClient.setCACert(AWS_ROOT_CA);
+  espClient.setCertificate(AWS_CERT);
+  espClient.setPrivateKey(AWS_KEY);
+  mqtt.setServer(AWS_BROKER, mqtt_port);
+  mqtt.setCallback(Callback);
 
-//   espClientLed.setCACert(AWS_ROOT_CA);
-//   espClientLed.setCertificate(AWS_CERT);
-//   espClientLed.setPrivateKey(AWS_KEY);
-//   mqttLed.setServer(AWS_BROKER, mqtt_portLed);
-//   mqttLed.setCallback(Callback);
+  //! Leds
+  if (!mcp.begin_I2C())
+  {
+    Serial.println("Erro MCP!");
+    while (1)
+      ;
+  }
+  for (int p : {PISCA_DIR, FAROL_DIR, FAROL_ESQ, PISCA_ESQ, LANT_ESQ, LANT_DIR})
+  {
+    mcp.pinMode(p, OUTPUT);
+    mcp.digitalWrite(p, LOW);
+  }
+  Serial.println("A-DIR | B-FarolD | C-FarolE | D-ESQ | E-LantE | F-LantD | H-Alerta");
 
-//   //! Config display, encoder e interface
-//   // Inicializa display
-//   tft.setRotation(0);
-//   mostrarImagem(imagemAtual);
-//   // Inicializa pinos do encoder
-//   pinMode(rotacaoA, INPUT_PULLUP);
-//   pinMode(rotacaoB, INPUT_PULLUP);
-//   pinMode(botao, INPUT_PULLUP);
-//   //!----------- Config display, encoder e interface ---------
-//   bool estadoAtualA = digitalRead(rotacaoA);
-//   bool estadoAtualB = digitalRead(rotacaoB);
+  espClientLed.setCACert(AWS_ROOT_CA);
+  espClientLed.setCertificate(AWS_CERT);
+  espClientLed.setPrivateKey(AWS_KEY);
+  mqttLed.setServer(AWS_BROKER, mqtt_portLed);
+  mqttLed.setCallback(Callback);
 
-//   int estadoAtualEnconder = (estadoAtualA << 1) | estadoAtualB;
+  //! Config display, encoder e interface
+  // Inicializa display
+  tft.setRotation(0);
+  mostrarImagem(imagemAtual);
+  // Inicializa pinos do encoder
+  pinMode(rotacaoA, INPUT_PULLUP);
+  pinMode(rotacaoB, INPUT_PULLUP);
+  pinMode(botao, INPUT_PULLUP);
+ 
+  //! Temperatura dos motores
+  ads.begin();
 
-//   if (estadoAtualEnconder != estadoAnteriorEnconder)
-//   {
-//     acumuladorMovimento += tabelaTransicao[estadoAtualEnconder][estadoAnteriorEnconder];
-//     estadoAnteriorEnconder = estadoAtualEnconder;
+  espClientTemp.setCACert(AWS_ROOT_CA);
+  espClientTemp.setCertificate(AWS_CERT);
+  espClientTemp.setPrivateKey(AWS_KEY);
+  mqttTemp.setServer(AWS_BROKER, mqtt_portTemp);
+  mqttTemp.setCallback(Callback);
 
-//     // Quando completar um movimento completo
-//     if (abs(acumuladorMovimento) >= 4)
-//     {
-//       if (acumuladorMovimento > 0)
-//       {
-//         imagemAtual++;
-//         if (imagemAtual >= totalImagens)
-//           imagemAtual = 0;
-//       }
-//       else
-//       {
-//         imagemAtual--;
-//         if (imagemAtual < 0)
-//           imagemAtual = totalImagens - 1;
-//       }
-
-//       mostrarImagem(imagemAtual);
-//       Serial.print("Imagem atual: ");
-//       Serial.println(imagemAtual);
-
-//       acumuladorMovimento = 0;
-//     }
-//   }
-//   //! Temperatura dos motores
-//   ads.begin();
-
-//   espClientTemp.setCACert(AWS_ROOT_CA);
-//   espClientTemp.setCertificate(AWS_CERT);
-//   espClientTemp.setPrivateKey(AWS_KEY);
-//   mqttTemp.setServer(AWS_BROKER, mqtt_portTemp);
-//   mqttTemp.setCallback(Callback);
-
-//   //! Controle
-//   espClientCont.setCACert(AWS_ROOT_CA);
-//   espClientCont.setCertificate(AWS_CERT);
-//   espClientCont.setPrivateKey(AWS_KEY);
-//   mqttCont.setServer(AWS_BROKER, mqtt_portCont);
-//   mqttCont.setCallback(Callback);
+  //! Controle
+  espClientCont.setCACert(AWS_ROOT_CA);
+  espClientCont.setCertificate(AWS_CERT);
+  espClientCont.setPrivateKey(AWS_KEY);
+  mqttCont.setServer(AWS_BROKER, mqtt_portCont);
+  mqttCont.setCallback(Callback);
 
 
 
-//   ConectaMQTT();
-//   ConectaMQTTLed();
-//   ConectaMQTTtemp();
-//   ConectaMQTTCont();
-// }
+  ConectaMQTT();
+  ConectaMQTTLed();
+  ConectaMQTTtemp();
+  ConectaMQTTCont();
+}
 
-// void loop()
-// {
-//   checkWiFi();
-//   timeClient.update();
+void loop()
+{
+  checkWiFi();
+  timeClient.update();
 
-//   if (!mqtt.connected())
-//   {
-//     ConectaMQTT();
-//   }
-//   if (!mqttTemp.connected())
-//   {
-//     ConectaMQTTtemp();
-//   }
-//   if (!mqttLed.connected())
-//   {
-//     ConectaMQTTLed();
-//   }
-//   if (!mqttCont.connected())
-//   {
-//     ConectaMQTTCont();
-//   }
-//   if(sensor.readRangeContinuousMillimeters() <= 170)
-//   {
-//     parado();
-//   }
+  if (!mqtt.connected())
+  {
+    ConectaMQTT();
+  }
+  if (!mqttTemp.connected())
+  {
+    ConectaMQTTtemp();
+  }
+  if (!mqttLed.connected())
+  {
+    ConectaMQTTLed();
+  }
+  if (!mqttCont.connected())
+  {
+    ConectaMQTTCont();
+  }
+  if(sensor.readRangeContinuousMillimeters() <= 170)
+  {
+    parado();
+  }
 
 
-//   //! ---- Funcao para os leds psicarem em loop quando receber o comando para piscar via JSON
-//   atualizarPiscas();
+  //! ---- Funcao para os leds psicarem em loop quando receber o comando para piscar via JSON
+  atualizarPiscas();
 
-//   static unsigned long tempo_pub = 0;
-//   unsigned long agora = millis();
+  static unsigned long tempo_pub = 0;
+  unsigned long agora = millis();
 
-//   if (agora - tempo_pub > 1000)
-//   {
+  if (agora - tempo_pub > 1000)
+  {
+    // Lê a distância em milímetros e imprime na serial
+    docSensor["distancia"] = sensor.readRangeContinuousMillimeters();
 
-//     // Lê a distância em milímetros e imprime na serial
-//     docSensor["distancia"] = sensor.readRangeContinuousMillimeters();
+    // Verifica se houve um timeout (tempo de resposta excedido)
+    if (sensor.timeoutOccurred())
+    {
+      Serial.println(" TIMEOUT"); // Imprime aviso de timeout
+    }
 
-//     // Verifica se houve um timeout (tempo de resposta excedido)
-//     if (sensor.timeoutOccurred())
-//     {
-//       Serial.println(" TIMEOUT"); // Imprime aviso de timeout
-//     }
+    unsigned long epochTime = timeClient.getEpochTime();
 
-//     unsigned long epochTime = timeClient.getEpochTime();
+    docSensor["timestamp"] = epochTime;
 
-//     docSensor["timestamp"] = epochTime;
+    // String msg;
+    serializeJson(docSensor, msg);
+    mqtt.publish(mqtt_PUB, msg.c_str());
+    tempo_pub = agora;
+  }
+  enviarTempMotores();
 
-//     // String msg;
-//     serializeJson(docSensor, msg);
-//     mqtt.publish(mqtt_PUB, msg.c_str());
-//     tempo_pub = agora;
-//   }
-//   enviarTempMotores();
+   //!----------- Config display, encoder e interface ---------
+  bool estadoAtualA = digitalRead(rotacaoA);
+  bool estadoAtualB = digitalRead(rotacaoB);
 
-//   mqtt.loop();
-//   mqttLed.loop();
-//   mqttTemp.loop();
-//   mqttCont.loop();
-// }
+  int estadoAtualEnconder = (estadoAtualA << 1) | estadoAtualB;
 
-// void Callback(char *topic, byte *payload, unsigned int length)
-// {
-//   String msg((char *)payload, length);
-//   Serial.printf("Mensagem recebida (topico: [%s]): %s \n\r", topic, msg.c_str());
+  if (estadoAtualEnconder != estadoAnteriorEnconder)
+  {
+    acumuladorMovimento += tabelaTransicao[estadoAtualEnconder][estadoAnteriorEnconder];
+    estadoAnteriorEnconder = estadoAtualEnconder;
 
-//   deserializeJson(docCont, msg);
-//   //! ----------- Joystic ------------
-//   if (!docCont["botaoA"].isNull())
-//   {
-//     if (docCont["botaoA"] == 1)
-//     {
-//       parado();
-//       frente();
-//       farolLigado();
-//       dslgBCD();
-//     }
-//     if (docCont["botaoA"] == 0)
-//     {
-//       parado();
-//       carroDesligado();
-//     }
-//   }
+    // Quando completar um movimento completo
+    if (abs(acumuladorMovimento) >= 4)
+    {
+      if (acumuladorMovimento > 0)
+      {
+        imagemAtual++;
+        if (imagemAtual >= totalImagens)
+          imagemAtual = 0;
+      }
+      else
+      {
+        imagemAtual--;
+        if (imagemAtual < 0)
+          imagemAtual = totalImagens - 1;
+      }
 
-//   if (!docCont["botaoB"].isNull())
-//   {
-//     if (docCont["botaoB"] == 1)
-//     {
-//       parado();
-//       andandoDireita();
-//       piscaDirAtivo = (docCont["botaoB"] == 1);
-//       dslgACD();
-//     }
-//     if (docCont["botaoB"] == 0)
-//     {
-//       parado();
-//       desligarPiscas();
-//     }
-//   }
+      mostrarImagem(imagemAtual);
+      Serial.print("Imagem atual: ");
+      Serial.println(imagemAtual);
 
-//   if (!docCont["botaoD"].isNull())
-//   {
-//     if (docCont["botaoD"] == 1)
-//     {
-//       parado();
-//       andandoEsquerda();
-//       piscaEsqAtivo = (docCont["botaoD"] == 1);
-//       dlsgABC();
-//     }
-//     if (docCont["botaoD"] == 0)
-//     {
-//       parado();
-//       desligarPiscas();
-//     }
-//   }
+      acumuladorMovimento = 0;
+    }
+  }
+  bool newCard = nfc.inListPassiveTarget(); // Verifica se há um novo cartão a ser lido
 
-//   if (!docCont["botaoC"].isNull())
-//   {
-//     if (docCont["botaoC"] == 1)
-//     {
-//       parado();
-//       traz();
-//       mcp.digitalWrite(14, HIGH);
-//       mcp.digitalWrite(15, HIGH);
-//       dslgABD();
-//     }
-//     if (docCont["botaoC"] == 0)
-//     {
-//       parado();
-//       carroDesligado();
-//     }
-//   }
+  if (newCard)
+  {
+    Serial.println("Cartão detectado!");
+      mcp.digitalWrite(10, HIGH);
+      mcp.digitalWrite(11, HIGH);
+      mcp.digitalWrite(12, HIGH);
+      mcp.digitalWrite(13, HIGH);
+      mcp.digitalWrite(14, HIGH);
+      mcp.digitalWrite(15, HIGH);
 
-//   //! ----------- Leds ----------------
-//   deserializeJson(docLeds, msg);
+    uint8_t sucess;
+    uint8_t uid[] = {0, 0, 0, 0, 0, 0, 0}; // Leitura do cartão
+    uint8_t uidLength;                     // Tamanho do ID lido
 
-//   if (!docLeds["pisca_alerta"].isNull())
-//   {
-//     piscaAlertaAtivo = (docLeds["pisca_alerta"] == 1);
-//   }
+    sucess = nfc.readPassiveTargetID(PN532_MIFARE_ISO14443A, uid, &uidLength);
+
+    if (sucess)
+    {
+
+
+      Serial.print("UID do cartão: ");
+      
+      for (uint8_t i = 0; i < uidLength; i++)
+      {
+        Serial.print(uid[i], HEX);
+        Serial.print(" ");
+      }
+      Serial.println("");
+    }
+    else
+    {
+      Serial.print("Falha ao ler o cartão");
+    }
+  }
+      else 
+    {
+      mcp.digitalWrite(10, LOW);
+      mcp.digitalWrite(11, LOW);
+      mcp.digitalWrite(12, LOW);
+      mcp.digitalWrite(13, LOW);
+      mcp.digitalWrite(14, LOW);
+      mcp.digitalWrite(15, LOW);
+    }
+
+  mqtt.loop();
+  mqttLed.loop();
+  mqttTemp.loop();
+  mqttCont.loop();
+}
+
+void Callback(char *topic, byte *payload, unsigned int length)
+{
+  String msg((char *)payload, length);
+  Serial.printf("Mensagem recebida (topico: [%s]): %s \n\r", topic, msg.c_str());
+
+  deserializeJson(docCont, msg);
+  //! ----------- Joystic ------------
+  if (!docCont["botaoA"].isNull())
+  {
+    if (docCont["botaoA"] == 1)
+    {
+      parado();
+      frente();
+      farolLigado();
+      dslgBCD();
+    }
+    if (docCont["botaoA"] == 0)
+    {
+      parado();
+      carroDesligado();
+    }
+  }
+
+  if (!docCont["botaoB"].isNull())
+  {
+    if (docCont["botaoB"] == 1)
+    {
+      parado();
+      andandoDireita();
+      piscaDirAtivo = (docCont["botaoB"] == 1);
+      dslgACD();
+    }
+    if (docCont["botaoB"] == 0)
+    {
+      parado();
+      desligarPiscas();
+    }
+  }
+
+  if (!docCont["botaoD"].isNull())
+  {
+    if (docCont["botaoD"] == 1)
+    {
+      parado();
+      andandoEsquerda();
+      piscaEsqAtivo = (docCont["botaoD"] == 1);
+      dlsgABC();
+    }
+    if (docCont["botaoD"] == 0)
+    {
+      parado();
+      desligarPiscas();
+    }
+  }
+
+  if (!docCont["botaoC"].isNull())
+  {
+    if (docCont["botaoC"] == 1)
+    {
+      parado();
+      traz();
+      mcp.digitalWrite(14, HIGH);
+      mcp.digitalWrite(15, HIGH);
+      dslgABD();
+    }
+    if (docCont["botaoC"] == 0)
+    {
+      parado();
+      carroDesligado();
+    }
+  }
+
+  //! ----------- Leds ----------------
+  deserializeJson(docLeds, msg);
+
+  if (!docLeds["pisca_alerta"].isNull())
+  {
+    piscaAlertaAtivo = (docLeds["pisca_alerta"] == 1);
+  }
   
-//   if (!docLeds["pisca_dir"].isNull())
-//   {
-//     piscaDirAtivo = (docLeds["pisca_dir"] == 1);
-//   }
+  if (!docLeds["pisca_dir"].isNull())
+  {
+    piscaDirAtivo = (docLeds["pisca_dir"] == 1);
+  }
 
-//   if (!docLeds["pisca_esq"].isNull())
-//   {
-//     piscaEsqAtivo = (docLeds["pisca_esq"] == 1);
-//   }
+  if (!docLeds["pisca_esq"].isNull())
+  {
+    piscaEsqAtivo = (docLeds["pisca_esq"] == 1);
+  }
 
-//   if (!docLeds["farol_esq"].isNull())
-//   {
-//     if (docLeds["farol_esq"] == 1)
-//     {
-//       mcp.digitalWrite(12, HIGH);
-//     }
-//     if (docLeds["farol_esq"] == 0)
-//     {
-//       mcp.digitalWrite(12, LOW);
-//     }
-//   }
+  if (!docLeds["farol_esq"].isNull())
+  {
+    if (docLeds["farol_esq"] == 1)
+    {
+      mcp.digitalWrite(12, HIGH);
+    }
+    if (docLeds["farol_esq"] == 0)
+    {
+      mcp.digitalWrite(12, LOW);
+    }
+  }
 
-//   if (!docLeds["farol_dir"].isNull())
-//   {
-//     if (docLeds["farol_dir"] == 1)
-//     {
-//       mcp.digitalWrite(11, HIGH);
-//     }
-//     if (docLeds["farol_dir"] == 0)
-//     {
-//       mcp.digitalWrite(11, LOW);
+  if (!docLeds["farol_dir"].isNull())
+  {
+    if (docLeds["farol_dir"] == 1)
+    {
+      mcp.digitalWrite(11, HIGH);
+    }
+    if (docLeds["farol_dir"] == 0)
+    {
+      mcp.digitalWrite(11, LOW);
 
-//     }
-//   }
+    }
+  }
 
-//   if (!docLeds["lanterna_esq"].isNull())
-//   {
-//     if (docLeds["lanterna_esq"] == 1)
-//     {
-//       mcp.digitalWrite(14, HIGH);
-//     }
-//     if (docLeds["lanterna_esq"] == 0)
-//     {
-//       mcp.digitalWrite(14, LOW);
-//     }
-//   }
+  if (!docLeds["lanterna_esq"].isNull())
+  {
+    if (docLeds["lanterna_esq"] == 1)
+    {
+      mcp.digitalWrite(14, HIGH);
+    }
+    if (docLeds["lanterna_esq"] == 0)
+    {
+      mcp.digitalWrite(14, LOW);
+    }
+  }
 
-//   if (!docLeds["lanterna_dir"].isNull())
-//   {
-//     if (docLeds["lanterna_dir"] == 1)
-//     {
-//       mcp.digitalWrite(15, HIGH);
-//     }
-//     if (docLeds["lanterna_dir"] == 0)
-//     {
-//       mcp.digitalWrite(15, LOW);
-//     }
-//   }
+  if (!docLeds["lanterna_dir"].isNull())
+  {
+    if (docLeds["lanterna_dir"] == 1)
+    {
+      mcp.digitalWrite(15, HIGH);
+    }
+    if (docLeds["lanterna_dir"] == 0)
+    {
+      mcp.digitalWrite(15, LOW);
+    }
+  }
 
-// }
+}
 
-// //*------------------- Prototipo das Funcoes ----------------------
-// //! Temperatura
-// void ConectaMQTTtemp()
+//*------------------- Prototipo das Funcoes ----------------------
+//! Temperatura
+void ConectaMQTTtemp()
+{
+  while (!mqttTemp.connected())
+  {
+    Serial.println("Conectando ao AWS IoT Core Temp...");
+    if (mqttTemp.connect(mqtt_idTemp))
+    {
+      Serial.println("conectado topico temp.");
+      mqttTemp.subscribe(mqtt_SUBTemp);
+    }
+    else
+    {
+      Serial.printf("Falhou (%d). Tentando novamente em 5s \n\r", mqttTemp.state());
+      delay(5000);
+    }
+  }
+}
+//! Controle
+void ConectaMQTTCont()
+{
+  while (!mqttCont.connected())
+  {
+    Serial.println("Conectando ao AWS IoT Core Temp...");
+    if (mqttCont.connect(mqtt_idCont))
+    {
+      Serial.println("conectado topico temp.");
+      mqttCont.subscribe(mqtt_SUBCont);
+    }
+    else
+    {
+      Serial.printf("Falhou (%d). Tentando novamente em 5s \n\r", mqttCont.state());
+      delay(5000);
+    }
+  }
+}
+void ConectaMQTTLed()
+{
+  while (!mqttLed.connected())
+  {
+    Serial.println("Conectando ao AWS IoT Core topico Led ...");
+    if (mqttLed.connect(mqtt_idLed))
+    {
+      Serial.println("conectado topico Led.");
+      mqttLed.subscribe(mqtt_SUBLed);
+      Serial.print("conectado");
+    }
+    else
+    {
+      Serial.printf("Falhou (%d). Tentando novamente em 5s \n\r", mqttLed.state());
+      delay(5000);
+    }
+  }
+}
+
+void ConectaMQTT()
+{
+  while (!mqtt.connected())
+  {
+    Serial.println("Conectando ao AWS IoT Core ...");
+    if (mqtt.connect(mqtt_id))
+    {
+      Serial.println("conectado.");
+      mqtt.subscribe(mqtt_SUB);
+    }
+    else
+    {
+      Serial.printf("Falhou (%d). Tentando novamente em 5sbcde \n\r", mqtt.state());
+      delay(5000);
+    }
+  }
+}
+void mostrarImagem(int indice)
+{
+  tft.fillScreen(TFT_BLACK);
+  switch (indice)
+  {
+  case 0:
+    tft.pushImage(0, 0, 240, 240, Gotech);
+    break;
+  case 1:
+    tft.pushImage(0, 0, 240, 240, Objetivo);
+    break;
+  case 2:
+    tft.pushImage(0, 0, 240, 240, Equipe);
+    break;
+  }
+}
+//*Comando para aumentar a velocidade
+// for (char i = 0; i <= 100; i++)
 // {
-//   while (!mqttTemp.connected())
-//   {
-//     Serial.println("Conectando ao AWS IoT Core Temp...");
-//     if (mqttTemp.connect(mqtt_idTemp))
-//     {
-//       Serial.println("conectado topico temp.");
-//       mqttTemp.subscribe(mqtt_SUBTemp);
-//     }
-//     else
-//     {
-//       Serial.printf("Falhou (%d). Tentando novamente em 5s \n\r", mqttTemp.state());
-//       delay(5000);
-//     }
-//   }
+//   ledcWrite(chMotor[0][0], velocidade(i));
+//   ledcWrite(chMotor[1][0], velocidade(i));
+//   ledcWrite(chMotor[2][0], velocidade(i));
+//   ledcWrite(chMotor[3][0], velocidade(i));
+//   Serial.printf("Velocidade em %d \n", i);
+//   delay(10);
 // }
-// //! Controle
-// void ConectaMQTTCont()
-// {
-//   while (!mqttCont.connected())
-//   {
-//     Serial.println("Conectando ao AWS IoT Core Temp...");
-//     if (mqttCont.connect(mqtt_idCont))
-//     {
-//       Serial.println("conectado topico temp.");
-//       mqttCont.subscribe(mqtt_SUBCont);
-//     }
-//     else
-//     {
-//       Serial.printf("Falhou (%d). Tentando novamente em 5s \n\r", mqttCont.state());
-//       delay(5000);
-//     }
-//   }
-// }
-// void ConectaMQTTLed()
-// {
-//   while (!mqttLed.connected())
-//   {
-//     Serial.println("Conectando ao AWS IoT Core topico Led ...");
-//     if (mqttLed.connect(mqtt_idLed))
-//     {
-//       Serial.println("conectado topico Led.");
-//       mqttLed.subscribe(mqtt_SUBLed);
-//       Serial.print("conectado");
-//     }
-//     else
-//     {
-//       Serial.printf("Falhou (%d). Tentando novamente em 5s \n\r", mqttLed.state());
-//       delay(5000);
-//     }
-//   }
-// }
-
-// void ConectaMQTT()
-// {
-//   while (!mqtt.connected())
-//   {
-//     Serial.println("Conectando ao AWS IoT Core ...");
-//     if (mqtt.connect(mqtt_id))
-//     {
-//       Serial.println("conectado.");
-//       mqtt.subscribe(mqtt_SUB);
-//     }
-//     else
-//     {
-//       Serial.printf("Falhou (%d). Tentando novamente em 5sbcde \n\r", mqtt.state());
-//       delay(5000);
-//     }
-//   }
-// }
-// void mostrarImagem(int indice)
-// {
-//   tft.fillScreen(TFT_BLACK);
-//   switch (indice)
-//   {
-//   case 0:
-//     tft.pushImage(0, 0, 240, 240, Gotech);
-//     break;
-//   case 1:
-//     tft.pushImage(0, 0, 240, 240, Objetivo);
-//     break;
-//   case 2:
-//     tft.pushImage(0, 0, 240, 240, Equipe);
-//     break;
-//   }
-// }
-// //*Comando para aumentar a velocidade
-// // for (char i = 0; i <= 100; i++)
-// // {
-// //   ledcWrite(chMotor[0][0], velocidade(i));
-// //   ledcWrite(chMotor[1][0], velocidade(i));
-// //   ledcWrite(chMotor[2][0], velocidade(i));
-// //   ledcWrite(chMotor[3][0], velocidade(i));
-// //   Serial.printf("Velocidade em %d \n", i);
-// //   delay(10);
-// // }
 
 
 
